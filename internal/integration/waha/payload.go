@@ -25,6 +25,9 @@ type MessagePayload struct {
 	ChatID    string       `json:"chatId"`
 	HasMedia  bool         `json:"hasMedia"`
 	Author    string       `json:"author"`
+	Data      *struct {
+		Type string `json:"type"`
+	} `json:"_data,omitempty"`
 }
 
 // IsIgnored returns true if the message should be skipped.
@@ -36,8 +39,14 @@ func IsIgnored(payload *MessagePayload) bool {
 	if payload.FromMe {
 		return true
 	}
+	// Resolve message type
+	msgType := payload.Type
+	if msgType == "" && payload.Data != nil {
+		msgType = payload.Data.Type
+	}
+
 	// Skip non-text messages
-	if payload.Type != "chat" && payload.Type != "text" {
+	if msgType != "chat" && msgType != "text" && msgType != "" {
 		return true
 	}
 	// Skip if has media
