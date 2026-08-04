@@ -1,22 +1,4 @@
 services:
-  postgres:
-    image: postgres:16-alpine
-    container_name: taskmate-postgres
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER:-taskmate}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-taskmate_secret}
-      POSTGRES_DB: ${POSTGRES_DB:-taskmate}
-    ports:
-      - "${POSTGRES_PORT:-54325}:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-taskmate} -d ${POSTGRES_DB:-taskmate}"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
   taskmate:
     build:
       context: .
