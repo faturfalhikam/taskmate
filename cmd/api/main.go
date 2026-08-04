@@ -174,12 +174,24 @@ func requestLogger(log *zap.Logger) gin.HandlerFunc {
 
 		c.Next()
 
-		log.Info("request",
+		fields := []zap.Field{
 			zap.String("method", c.Request.Method),
 			zap.String("path", path),
 			zap.Int("status", c.Writer.Status()),
 			zap.Duration("latency", time.Since(start)),
 			zap.String("ip", c.ClientIP()),
-		)
+		}
+
+		if len(c.Errors) > 0 {
+			fields = append(fields, zap.String("error", c.Errors.String()))
+		}
+
+		if c.Writer.Status() >= 500 {
+			log.Error("request failed", fields...)
+		} else if c.Writer.Status() >= 400 {
+			log.Warn("request client error", fields...)
+		} else {
+			log.Info("request", fields...)
+		}
 	}
 }

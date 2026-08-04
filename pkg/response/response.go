@@ -32,6 +32,8 @@ func NoContent(c *gin.Context) {
 
 // Error sends an error response based on AppError type.
 func Error(c *gin.Context, err error) {
+	_ = c.Error(err)
+
 	appErr, ok := apperrors.IsAppError(err)
 	if ok {
 		c.JSON(appErr.Code, APIResponse{Success: false, Error: appErr.Message})
