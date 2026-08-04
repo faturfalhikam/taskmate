@@ -1,0 +1,217 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	"github.com/bimasaktiproject/taskmate/internal/domain"
+	"github.com/bimasaktiproject/taskmate/internal/parser"
+	"github.com/google/uuid"
+	"go.uber.org/zap"
+)
+
+type messageService struct {
+	messageRepo domain.MessageRepository
+	taskSvc     domain.TaskService
+	notifSvc    domain.NotificationService
+	taskParser  *parser.TaskInputParser
+	gateway     domain.WhatsAppGateway
+	groupID     string
+	log         *zap.Logger
+}
+
+// NewMessageService creates a new MessageService.
+func NewMessageService(
+	messageRepo domain.MessageRepository,
+	taskSvc domain.TaskService,
+	notifSvc domain.NotificationService,
+	taskParser *parser.TaskInputParser,
+	gateway domain.WhatsAppGateway,
+	groupID string,
+	log *zap.Logger,
+) domain.MessageService {
+	return &messageService{
+		messageRepo: messageRepo,
+		taskSvc:     taskSvc,
+		notifSvc:    notifSvc,
+		taskParser:  taskParser,
+		gateway:     gateway,
+		groupID:     groupID,
+		log:         log,
+	}
+}
+
+// SaveMessage persists an incoming message.
+func (s *messageService) SaveMessage(ctx context.Context, msg *domain.Message) (*domain.Message, error) {
+	return s.messageRepo.Create(ctx, msg)
+}
+
+// ProcessIncoming saves the message and dispatches any command.
+func (s *messageService) ProcessIncoming(ctx context.Context, msg *domain.Message) error {
+	// Save to DB
+	if _, err := s.messageRepo.Create(ctx, msg); err != nil {
+		s.log.Error("failed to save message", zap.Error(err))
+		// Don't return — we still want to process the command
+	}
+
+	if msg.Text == nil || *msg.Text == "" {
+		return nil
+	}
+
+	cmd := parser.ParseCommand(*msg.Text)
+	if cmd == nil {
+		s.log.Debug("non-command message, ignoring", zap.String("text", *msg.Text))
+		return nil
+	}
+
+	s.log.Info("command received",
+		zap.String("cmd", string(cmd.Type)),
+		zap.Strings("args", cmd.Args),
+	)
+
+	reply, err := s.dispatch(ctx, cmd)
+	if err != nil {
+		s.log.Error("command dispatch failed", zap.Error(err), zap.String("cmd", string(cmd.Type)))
+		reply = fmt.Sprintf("❌ Error: %s", err.Error())
+	}
+
+	if reply != "" {
+		if sendErr := s.gateway.SendMessage(ctx, s.groupID, reply); sendErr != nil {
+			s.log.Error("failed to send reply", zap.Error(sendErr))
+		}
+	}
+
+	return nil
+}
+
+// dispatch routes the command to the appropriate handler and returns a reply string.
+func (s *messageService) dispatch(ctx context.Context, cmd *parser.ParsedCommand) (string, error) {
+	switch cmd.Type {
+	case parser.CmdTask:
+		return s.handleTask(ctx, cmd)
+	case parser.CmdToday:
+		return s.handleToday(ctx)
+	case parser.CmdWeek:
+		return s.handleWeek(ctx)
+	case parser.CmdOverdue:
+		return s.handleOverdue(ctx)
+	case parser.CmdDone:
+		return s.handleDone(ctx, cmd)
+	case parser.CmdDelete:
+		return s.handleDelete(ctx, cmd)
+	case parser.CmdSummary:
+		return s.handleSummary(ctx)
+	case parser.CmdSnooze:
+		return s.handleSnooze(ctx, cmd)
+	case parser.CmdHelp:
+		return parser.FormatHelp(), nil
+	case parser.CmdUnknown:
+		return "❓ Perintah tidak dikenal. Ketik /help untuk melihat daftar perintah.", nil
+	default:
+		return "❓ Perintah tidak dikenal.", nil
+	}
+}
+
+func (s *messageService) handleTask(ctx context.Context, cmd *parser.ParsedCommand) (string, error) {
+	if len(cmd.Args) == 0 {
+		return "❗ Format: /task\n<judul>\n<tanggal jam>\npriority <level>", nil
+	}
+
+	input, err := s.taskParser.Parse(cmd.Args)
+	if err != nil {
+		return fmt.Sprintf("❗ %s", err.Error()), nil
+	}
+
+	task, err := s.taskSvc.CreateTask(ctx, *input)
+	if err != nil {
+		return "", fmt.Errorf("create task: %w", err)
+	}
+
+	return parser.FormatTaskCreated(task, s.taskParser.Loc()), nil
+}
+
+func (s *messageService) handleToday(ctx context.Context) (string, error) {
+	tasks, err := s.taskSvc.GetTodayTasks(ctx)
+	if err != nil {
+		return "", err
+	}
+	return parser.FormatTaskList("TODAY", tasks, s.taskParser.Loc()), nil
+}
+
+func (s *messageService) handleWeek(ctx context.Context) (string, error) {
+	tasks, err := s.taskSvc.GetWeekTasks(ctx)
+	if err != nil {
+		return "", err
+	}
+	return parser.FormatTaskList("THIS WEEK", tasks, s.taskParser.Loc()), nil
+}
+
+func (s *messageService) handleOverdue(ctx context.Context) (string, error) {
+	tasks, err := s.taskSvc.GetOverdueTasks(ctx)
+	if err != nil {
+		return "", err
+	}
+	return parser.FormatTaskList("OVERDUE", tasks, s.taskParser.Loc()), nil
+}
+
+func (s *messageService) handleDone(ctx context.Context, cmd *parser.ParsedCommand) (string, error) {
+	if len(cmd.Args) == 0 {
+		return "❗ Format: /done <task-id>", nil
+	}
+	id, err := parseUUID(cmd.Args[0])
+	if err != nil {
+		return "❗ ID task tidak valid. Gunakan UUID yang tertera saat task dibuat.", nil
+	}
+
+	task, err := s.taskSvc.CompleteTask(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("✅ Task selesai!\n📌 %s", task.Title), nil
+}
+
+func (s *messageService) handleDelete(ctx context.Context, cmd *parser.ParsedCommand) (string, error) {
+	if len(cmd.Args) == 0 {
+		return "❗ Format: /delete <task-id>", nil
+	}
+	id, err := parseUUID(cmd.Args[0])
+	if err != nil {
+		return "❗ ID task tidak valid.", nil
+	}
+
+	if err := s.taskSvc.DeleteTask(ctx, id); err != nil {
+		return "", err
+	}
+	return "🗑️ Task telah dihapus.", nil
+}
+
+func (s *messageService) handleSummary(ctx context.Context) (string, error) {
+	summary, err := s.taskSvc.GetSummary(ctx)
+	if err != nil {
+		return "", err
+	}
+	return parser.FormatSummary(summary, s.taskParser.Loc()), nil
+}
+
+func (s *messageService) handleSnooze(ctx context.Context, cmd *parser.ParsedCommand) (string, error) {
+	// /snooze <id> <duration>  e.g. /snooze abc-uuid 2h
+	if len(cmd.Args) < 2 {
+		return "❗ Format: /snooze <task-id> <durasi>  contoh: /snooze <id> 2h", nil
+	}
+	return "⏸️ Fitur snooze akan segera hadir!", nil
+}
+
+// ─── helpers ──────────────────────────────────────────────────────────────────
+
+func parseUUID(s string) (uuid.UUID, error) {
+	s = strings.TrimSpace(s)
+	return uuid.Parse(s)
+}
+
+// jsonMeta converts a map to JSON bytes for activity logging.
+func jsonMeta(v interface{}) []byte {
+	b, _ := json.Marshal(v)
+	return b
+}

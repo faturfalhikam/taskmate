@@ -1,0 +1,9 @@
+DROP TABLE IF EXISTS activity_logs;
+DROP TABLE IF EXISTS reminders;
+DROP TABLE IF EXISTS tasks;
+DROP TABLE IF EXISTS messages;
+DROP TYPE IF EXISTS message_type;
+DROP TYPE IF EXISTS task_source;
+DROP TYPE IF EXISTS task_priority;
+DROP TYPE IF EXISTS task_status;
+DROP EXTENSION IF EXISTS "uuid-ossp";
