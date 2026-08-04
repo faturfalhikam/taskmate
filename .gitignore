@@ -4,3 +4,5 @@ coverage.out
 coverage.html
 *.log
 vendor/
+.scrt
+
