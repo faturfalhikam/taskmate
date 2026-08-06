@@ -48,6 +48,23 @@ type ActivityLogRepository interface {
 	ListByTaskID(ctx context.Context, taskID uuid.UUID) ([]*ActivityLog, error)
 }
 
+// SnippetRepository handles persistence of snippets (credentials and notes).
+type SnippetRepository interface {
+	Create(ctx context.Context, input CreateSnippetInput) (*Snippet, error)
+	GetByID(ctx context.Context, id uuid.UUID) (*Snippet, error)
+	Search(ctx context.Context, category SnippetCategory, query string) ([]*Snippet, error)
+	Delete(ctx context.Context, id uuid.UUID) error
+}
+
+// SnippetService contains business logic for snippets.
+type SnippetService interface {
+	Save(ctx context.Context, input CreateSnippetInput) (*Snippet, error)
+	Get(ctx context.Context, id uuid.UUID) (*Snippet, error)
+	Search(ctx context.Context, category SnippetCategory, query string) ([]*Snippet, error)
+	Delete(ctx context.Context, id uuid.UUID) error
+}
+
+
 // ─── Service Interfaces ───────────────────────────────────────────────────────
 
 // TaskService contains all business logic for tasks.

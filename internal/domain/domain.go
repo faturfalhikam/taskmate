@@ -159,3 +159,29 @@ type StatusCount struct {
 	Status TaskStatus
 	Count  int64
 }
+
+// ─── Snippet ─────────────────────────────────────────────────────────────────
+
+type SnippetCategory string
+
+const (
+	SnippetCategoryCredential SnippetCategory = "credential"
+	SnippetCategoryNote       SnippetCategory = "note"
+)
+
+func (c SnippetCategory) String() string { return string(c) }
+
+type Snippet struct {
+	ID        uuid.UUID       `json:"id"`
+	Category  SnippetCategory `json:"category"`
+	Title     string          `json:"title"`
+	Content   string          `json:"content"`
+	CreatedAt time.Time       `json:"created_at"`
+	UpdatedAt time.Time       `json:"updated_at"`
+}
+
+type CreateSnippetInput struct {
+	Category SnippetCategory
+	Title    string
+	Content  string
+}

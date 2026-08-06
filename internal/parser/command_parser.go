@@ -25,6 +25,11 @@ const (
 	CmdSummary CommandType = "/summary"
 	CmdReset   CommandType = "/reset"
 	CmdAI      CommandType = "/ai"
+	// Snippet commands
+	CmdSave    CommandType = "/save"
+	CmdCred    CommandType = "/cred"
+	CmdNote    CommandType = "/note"
+	CmdGet     CommandType = "/get"
 	CmdHelp    CommandType = "/help"
 	CmdUnknown CommandType = ""
 )
@@ -99,6 +104,14 @@ func matchCommand(cmd string) CommandType {
 		return CmdReset
 	case "/ai":
 		return CmdAI
+	case "/save":
+		return CmdSave
+	case "/cred":
+		return CmdCred
+	case "/note":
+		return CmdNote
+	case "/get":
+		return CmdGet
 	case "/help":
 		return CmdHelp
 	default:

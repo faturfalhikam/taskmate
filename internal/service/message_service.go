@@ -17,6 +17,7 @@ type messageService struct {
 	messageRepo domain.MessageRepository
 	taskSvc     domain.TaskService
 	notifSvc    domain.NotificationService
+	snippetSvc  domain.SnippetService
 	taskParser  *parser.TaskInputParser
 	gateway     domain.WhatsAppGateway
 	groupID     string
@@ -29,6 +30,7 @@ func NewMessageService(
 	messageRepo domain.MessageRepository,
 	taskSvc domain.TaskService,
 	notifSvc domain.NotificationService,
+	snippetSvc domain.SnippetService,
 	taskParser *parser.TaskInputParser,
 	gateway domain.WhatsAppGateway,
 	groupID string,
@@ -39,6 +41,7 @@ func NewMessageService(
 		messageRepo: messageRepo,
 		taskSvc:     taskSvc,
 		notifSvc:    notifSvc,
+		snippetSvc:  snippetSvc,
 		taskParser:  taskParser,
 		gateway:     gateway,
 		groupID:     groupID,
@@ -119,6 +122,14 @@ func (s *messageService) dispatch(ctx context.Context, cmd *parser.ParsedCommand
 		return s.handleReset(cmd)
 	case parser.CmdAI:
 		return s.handleAI(ctx, cmd)
+	case parser.CmdSave:
+		return s.handleSave(ctx, cmd)
+	case parser.CmdCred:
+		return s.handleSearch(ctx, cmd, domain.SnippetCategoryCredential)
+	case parser.CmdNote:
+		return s.handleSearch(ctx, cmd, domain.SnippetCategoryNote)
+	case parser.CmdGet:
+		return s.handleGet(ctx, cmd)
 	case parser.CmdHelp:
 		return parser.FormatHelp(), nil
 	case parser.CmdUnknown:
@@ -252,6 +263,95 @@ func (s *messageService) handleAI(ctx context.Context, cmd *parser.ParsedCommand
 		return "AI tidak bisa diakses saat ini. Coba lagi nanti.", nil
 	}
 	return reply, nil
+}
+
+// handleSave processes /save cred <judul> \n <isi>
+func (s *messageService) handleSave(ctx context.Context, cmd *parser.ParsedCommand) (string, error) {
+	if len(cmd.Args) < 2 {
+		return "Format salah. Gunakan:\n/save cred <Judul>\n<Isi credential>\n\natau\n\n/save note <Judul>\n<Isi catatan>", nil
+	}
+
+	catArg := strings.ToLower(cmd.Args[0])
+	var category domain.SnippetCategory
+	if catArg == "cred" || catArg == "credential" {
+		category = domain.SnippetCategoryCredential
+	} else if catArg == "note" || catArg == "catatan" {
+		category = domain.SnippetCategoryNote
+	} else {
+		return "Kategori tidak valid. Gunakan 'cred' atau 'note'.", nil
+	}
+
+	// Parse RawText to get title and content
+	lines := strings.Split(cmd.RawText, "\n")
+	if len(lines) < 2 {
+		return "Format salah. Isi tidak boleh kosong. Gunakan enter/baris baru setelah judul.", nil
+	}
+
+	firstLine := strings.TrimSpace(lines[0])
+	// firstLine is something like "/save cred Judul Credential"
+	parts := strings.Fields(firstLine)
+	if len(parts) < 3 {
+		return "Format salah. Judul tidak boleh kosong.", nil
+	}
+	title := strings.Join(parts[2:], " ")
+
+	content := strings.TrimSpace(strings.Join(lines[1:], "\n"))
+	if content == "" {
+		return "Format salah. Isi tidak boleh kosong.", nil
+	}
+
+	snip, err := s.snippetSvc.Save(ctx, domain.CreateSnippetInput{
+		Category: category,
+		Title:    title,
+		Content:  content,
+	})
+	if err != nil {
+		return "", err
+	}
+
+	return fmt.Sprintf("✅ Tersimpan! ID: %s", snip.ID.String()), nil
+}
+
+// handleSearch processes /cred <query> or /note <query>
+func (s *messageService) handleSearch(ctx context.Context, cmd *parser.ParsedCommand, category domain.SnippetCategory) (string, error) {
+	if len(cmd.Args) == 0 {
+		return fmt.Sprintf("Format: /%s <kata_kunci>", category), nil
+	}
+
+	query := strings.Join(cmd.Args, " ")
+	snippets, err := s.snippetSvc.Search(ctx, category, query)
+	if err != nil {
+		return "", err
+	}
+	
+	title := "CREDENTIALS"
+	if category == domain.SnippetCategoryNote {
+		title = "CATATAN"
+	}
+	
+	return parser.FormatSnippetList(title, snippets), nil
+}
+
+// handleGet processes /get <id>
+func (s *messageService) handleGet(ctx context.Context, cmd *parser.ParsedCommand) (string, error) {
+	if len(cmd.Args) == 0 {
+		return "Format: /get <ID>", nil
+	}
+
+	id, err := parseUUID(cmd.Args[0])
+	if err != nil {
+		return "ID tidak valid.", nil
+	}
+
+	snippet, err := s.snippetSvc.Get(ctx, id)
+	if err != nil {
+		if strings.Contains(err.Error(), "not found") {
+			return "Data tidak ditemukan.", nil
+		}
+		return "", err
+	}
+
+	return parser.FormatSnippetDetail(snippet), nil
 }
 
 // handleAIChat sends a non-command message to 9Router and replies to the group.

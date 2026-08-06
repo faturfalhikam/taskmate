@@ -72,6 +72,7 @@ func main() {
 	messageRepo := repository.NewMessageRepository(db, log)
 	reminderRepo := repository.NewReminderRepository(db, log)
 	activityLogRepo := repository.NewActivityLogRepository(db, log)
+	snippetRepo := repository.NewSnippetRepository(db, log)
 
 	// ── WAHA Gateway ───────────────────────────────────────────────────────────
 	wahaClient := waha.New(cfg.WAHA, log)
@@ -99,11 +100,13 @@ func main() {
 	taskSvc := service.NewTaskService(taskRepo, reminderSvc, activityLogRepo, loc, log)
 
 	notifSvc := service.NewNotificationService(taskSvc, wahaClient, cfg.WAHA.GroupID, loc, log)
+	
+	snippetSvc := service.NewSnippetService(snippetRepo, log)
 
 	taskParser := parser.NewTaskInputParser(loc)
 
 	messageSvc := service.NewMessageService(
-		messageRepo, taskSvc, notifSvc,
+		messageRepo, taskSvc, notifSvc, snippetSvc,
 		taskParser, wahaClient, cfg.WAHA.GroupID, aiClient, log,
 	)
 

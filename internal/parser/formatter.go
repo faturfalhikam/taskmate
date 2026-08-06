@@ -175,12 +175,61 @@ TASKMATE COMMANDS
 /delete <ID> - Hapus task
 /snooze <ID> <jam> - Tunda reminder
 /summary - Ringkasan task
+
+[SNIPPETS (Catatan/Kredensial)]
+/save cred <Judul>
+<Isi credential>
+
+/save note <Judul>
+<Isi catatan>
+
+/cred <kata_kunci> - Cari credential
+/note <kata_kunci> - Cari catatan
+/get <ID>          - Tampilkan isi lengkap
+
+[AI]
 /ai <pesan> - Chat dengan AI
 /reset   - Reset percakapan AI
 /help    - Tampilkan bantuan
 
 ` + divider
 }
+
+// FormatSnippetList formats a list of snippets from search results.
+func FormatSnippetList(title string, snippets []*domain.Snippet) string {
+	var sb strings.Builder
+	sb.WriteString(divider + "\n")
+	sb.WriteString(fmt.Sprintf("[%s]\n", title))
+	sb.WriteString(divider + "\n")
+
+	if len(snippets) == 0 {
+		sb.WriteString("Tidak ada hasil.\n")
+		sb.WriteString(divider)
+		return sb.String()
+	}
+
+	for i, s := range snippets {
+		sb.WriteString(fmt.Sprintf("\n%d. %s\n", i+1, s.Title))
+		sb.WriteString(fmt.Sprintf("   ID: %s\n", s.ID))
+	}
+
+	sb.WriteString(divider + "\n")
+	sb.WriteString("Gunakan /get <ID> untuk melihat isi lengkap\n")
+	sb.WriteString(divider)
+	return sb.String()
+}
+
+// FormatSnippetDetail formats the full content of a snippet.
+func FormatSnippetDetail(s *domain.Snippet) string {
+	var sb strings.Builder
+	sb.WriteString(divider + "\n")
+	sb.WriteString(fmt.Sprintf("[%s] %s\n", strings.ToUpper(string(s.Category)), s.Title))
+	sb.WriteString(divider + "\n\n")
+	sb.WriteString(s.Content + "\n\n")
+	sb.WriteString(divider)
+	return sb.String()
+}
+
 
 
 // FormatReminderMessage formats the reminder push message.
