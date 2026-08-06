@@ -174,12 +174,14 @@ TASKMATE COMMANDS
 /done <ID> - Selesaikan task
 /delete <ID> - Hapus task
 /snooze <ID> <jam> - Tunda reminder
-/edit <ID> - Edit task
 /summary - Ringkasan task
+/ai <pesan> - Chat dengan AI
+/reset   - Reset percakapan AI
 /help    - Tampilkan bantuan
 
 ` + divider
 }
+
 
 // FormatReminderMessage formats the reminder push message.
 func FormatReminderMessage(t *domain.Task, loc *time.Location) string {

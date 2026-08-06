@@ -11,6 +11,7 @@ import (
 
 	"github.com/bimasaktiproject/taskmate/internal/config"
 	"github.com/bimasaktiproject/taskmate/internal/handler"
+	"github.com/bimasaktiproject/taskmate/internal/integration/nineRouter"
 	"github.com/bimasaktiproject/taskmate/internal/integration/waha"
 	"github.com/bimasaktiproject/taskmate/internal/parser"
 	"github.com/bimasaktiproject/taskmate/internal/repository"
@@ -75,6 +76,23 @@ func main() {
 	// ── WAHA Gateway ───────────────────────────────────────────────────────────
 	wahaClient := waha.New(cfg.WAHA, log)
 
+	// ── 9Router AI Client ──────────────────────────────────────────────────────
+	aiClient := nineRouter.New(nineRouter.Config{
+		BaseURL:      cfg.NineRouter.BaseURL,
+		APIKey:       cfg.NineRouter.APIKey,
+		Model:        cfg.NineRouter.Model,
+		SystemPrompt: cfg.NineRouter.SystemPrompt,
+		MaxHistory:   cfg.NineRouter.MaxHistory,
+	}, log)
+	if aiClient.Enabled() {
+		log.Info("9Router AI chat enabled",
+			zap.String("url", cfg.NineRouter.BaseURL),
+			zap.String("model", cfg.NineRouter.Model),
+		)
+	} else {
+		log.Info("9Router AI chat disabled (NINE_ROUTER_URL not set)")
+	}
+
 	// ── Services ───────────────────────────────────────────────────────────────
 	reminderSvc := service.NewReminderService(reminderRepo, loc, log)
 
@@ -86,7 +104,7 @@ func main() {
 
 	messageSvc := service.NewMessageService(
 		messageRepo, taskSvc, notifSvc,
-		taskParser, wahaClient, cfg.WAHA.GroupID, log,
+		taskParser, wahaClient, cfg.WAHA.GroupID, aiClient, log,
 	)
 
 	// ── Handlers ───────────────────────────────────────────────────────────────

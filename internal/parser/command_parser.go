@@ -23,6 +23,8 @@ const (
 	CmdSnooze  CommandType = "/snooze"
 	CmdEdit    CommandType = "/edit"
 	CmdSummary CommandType = "/summary"
+	CmdReset   CommandType = "/reset"
+	CmdAI      CommandType = "/ai"
 	CmdHelp    CommandType = "/help"
 	CmdUnknown CommandType = ""
 )
@@ -93,6 +95,10 @@ func matchCommand(cmd string) CommandType {
 		return CmdEdit
 	case "/summary":
 		return CmdSummary
+	case "/reset":
+		return CmdReset
+	case "/ai":
+		return CmdAI
 	case "/help":
 		return CmdHelp
 	default:

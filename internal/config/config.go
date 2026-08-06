@@ -9,10 +9,11 @@ import (
 
 // Config holds all application configuration loaded from environment variables.
 type Config struct {
-	App      AppConfig
-	Database DatabaseConfig
-	WAHA     WAHAConfig
-	Reminder ReminderConfig
+	App        AppConfig
+	Database   DatabaseConfig
+	WAHA       WAHAConfig
+	Reminder   ReminderConfig
+	NineRouter NineRouterConfig
 }
 
 type AppConfig struct {
@@ -48,6 +49,20 @@ type ReminderConfig struct {
 	WorkerInterval time.Duration
 }
 
+// NineRouterConfig holds the 9Router AI gateway configuration.
+type NineRouterConfig struct {
+	// BaseURL e.g. "http://localhost:20128/v1"
+	BaseURL string
+	// APIKey is optional for local 9Router
+	APIKey string
+	// Model to use, e.g. "gpt-4o", "claude-opus-4-5", "gemini-2.0-flash"
+	Model string
+	// SystemPrompt is the AI's personality/instructions
+	SystemPrompt string
+	// MaxHistory is max messages kept per chat session
+	MaxHistory int
+}
+
 // Load reads configuration from environment variables using Viper.
 func Load() (*Config, error) {
 	v := viper.New()
@@ -70,6 +85,11 @@ func Load() (*Config, error) {
 	v.SetDefault("REMINDER_AFTERNOON_TIME", "14:00")
 	v.SetDefault("REMINDER_EVENING_TIME", "16:30")
 	v.SetDefault("REMINDER_WORKER_INTERVAL", "1m")
+
+	v.SetDefault("NINE_ROUTER_URL", "http://localhost:20128/v1")
+	v.SetDefault("NINE_ROUTER_MODEL", "gpt-4o")
+	v.SetDefault("NINE_ROUTER_MAX_HISTORY", 40)
+	v.SetDefault("NINE_ROUTER_SYSTEM_PROMPT", "Kamu adalah asisten AI yang membantu dan ramah. Jawab dalam bahasa yang sama dengan pertanyaan user. Jika user berbahasa Indonesia, balas dalam bahasa Indonesia. Berikan jawaban yang jelas dan informatif.")
 
 	connLifetime, err := time.ParseDuration(v.GetString("DB_CONN_MAX_LIFETIME"))
 	if err != nil {
@@ -106,6 +126,13 @@ func Load() (*Config, error) {
 			AfternoonTime:  v.GetString("REMINDER_AFTERNOON_TIME"),
 			EveningTime:    v.GetString("REMINDER_EVENING_TIME"),
 			WorkerInterval: workerInterval,
+		},
+		NineRouter: NineRouterConfig{
+			BaseURL:      v.GetString("NINE_ROUTER_URL"),
+			APIKey:       v.GetString("NINE_ROUTER_API_KEY"),
+			Model:        v.GetString("NINE_ROUTER_MODEL"),
+			SystemPrompt: v.GetString("NINE_ROUTER_SYSTEM_PROMPT"),
+			MaxHistory:   v.GetInt("NINE_ROUTER_MAX_HISTORY"),
 		},
 	}
 

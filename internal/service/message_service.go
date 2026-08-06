@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/bimasaktiproject/taskmate/internal/domain"
+	"github.com/bimasaktiproject/taskmate/internal/integration/nineRouter"
 	"github.com/bimasaktiproject/taskmate/internal/parser"
 	"github.com/google/uuid"
 	"go.uber.org/zap"
@@ -19,6 +20,7 @@ type messageService struct {
 	taskParser  *parser.TaskInputParser
 	gateway     domain.WhatsAppGateway
 	groupID     string
+	aiClient    *nineRouter.Client
 	log         *zap.Logger
 }
 
@@ -30,6 +32,7 @@ func NewMessageService(
 	taskParser *parser.TaskInputParser,
 	gateway domain.WhatsAppGateway,
 	groupID string,
+	aiClient *nineRouter.Client,
 	log *zap.Logger,
 ) domain.MessageService {
 	return &messageService{
@@ -39,6 +42,7 @@ func NewMessageService(
 		taskParser:  taskParser,
 		gateway:     gateway,
 		groupID:     groupID,
+		aiClient:    aiClient,
 		log:         log,
 	}
 }
@@ -111,6 +115,10 @@ func (s *messageService) dispatch(ctx context.Context, cmd *parser.ParsedCommand
 		return s.handleSummary(ctx)
 	case parser.CmdSnooze:
 		return s.handleSnooze(ctx, cmd)
+	case parser.CmdReset:
+		return s.handleReset(cmd)
+	case parser.CmdAI:
+		return s.handleAI(ctx, cmd)
 	case parser.CmdHelp:
 		return parser.FormatHelp(), nil
 	case parser.CmdUnknown:
@@ -215,6 +223,56 @@ func (s *messageService) handleSnooze(ctx context.Context, cmd *parser.ParsedCom
 		return "Format: /snooze <task-id> <durasi>  contoh: /snooze <id> 2h", nil
 	}
 	return "Fitur snooze akan segera hadir!", nil
+}
+
+// handleReset clears the AI conversation history for this chat.
+func (s *messageService) handleReset(cmd *parser.ParsedCommand) (string, error) {
+	if s.aiClient == nil || !s.aiClient.Enabled() {
+		return "AI chat tidak aktif.", nil
+	}
+	s.aiClient.ResetHistory(s.groupID)
+	return "Percakapan AI di-reset. Mulai topik baru!", nil
+}
+
+// handleAI forwards the /ai <pesan> to 9Router and returns the reply.
+func (s *messageService) handleAI(ctx context.Context, cmd *parser.ParsedCommand) (string, error) {
+	if s.aiClient == nil || !s.aiClient.Enabled() {
+		return "AI chat tidak aktif. Pastikan 9Router berjalan di localhost:20128.", nil
+	}
+	if len(cmd.Args) == 0 {
+		return "Format: /ai <pesan>\nContoh: /ai Apa itu blockchain?", nil
+	}
+
+	text := strings.Join(cmd.Args, " ")
+	s.log.Info("ai command received", zap.String("text", text))
+
+	reply, err := s.aiClient.Chat(ctx, s.groupID, text)
+	if err != nil {
+		s.log.Error("ai command: 9router error", zap.Error(err))
+		return "AI tidak bisa diakses saat ini. Coba lagi nanti.", nil
+	}
+	return reply, nil
+}
+
+// handleAIChat sends a non-command message to 9Router and replies to the group.
+// Runs in a goroutine so it does not block the webhook handler.
+func (s *messageService) handleAIChat(ctx context.Context, chatID, text string) {
+	s.log.Debug("ai chat: sending to 9router", zap.String("chat", chatID), zap.String("text", text))
+
+	reply, err := s.aiClient.Chat(ctx, chatID, text)
+	if err != nil {
+		s.log.Error("ai chat: 9router error", zap.Error(err))
+		// Optionally notify on persistent errors (skip to keep chat clean)
+		return
+	}
+
+	if reply == "" {
+		return
+	}
+
+	if sendErr := s.gateway.SendMessage(ctx, chatID, reply); sendErr != nil {
+		s.log.Error("ai chat: failed to send reply", zap.Error(sendErr))
+	}
 }
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
