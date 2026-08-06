@@ -172,6 +172,26 @@ func (s *taskService) GetOverdueTasks(ctx context.Context) ([]*domain.Task, erro
 	return s.taskRepo.ListOverdue(ctx, now)
 }
 
+// GetPendingTasks returns all tasks that are not yet done or cancelled.
+func (s *taskService) GetPendingTasks(ctx context.Context) ([]*domain.Task, error) {
+	statuses := []domain.TaskStatus{
+		domain.TaskStatusTodo,
+		domain.TaskStatusInProgress,
+		domain.TaskStatusWaiting,
+	}
+
+	var result []*domain.Task
+	for _, status := range statuses {
+		tasks, err := s.taskRepo.ListByStatus(ctx, status)
+		if err != nil {
+			return nil, fmt.Errorf("taskService.GetPendingTasks: %w", err)
+		}
+		result = append(result, tasks...)
+	}
+	return result, nil
+}
+
+
 func (s *taskService) logActivity(ctx context.Context, taskID *uuid.UUID, action string, meta map[string]interface{}) {
 	var raw []byte
 	if meta != nil {

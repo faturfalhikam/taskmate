@@ -63,6 +63,7 @@ type TaskService interface {
 	GetTodayTasks(ctx context.Context) ([]*Task, error)
 	GetWeekTasks(ctx context.Context) ([]*Task, error)
 	GetOverdueTasks(ctx context.Context) ([]*Task, error)
+	GetPendingTasks(ctx context.Context) ([]*Task, error)
 }
 
 // MessageService contains business logic for incoming messages.

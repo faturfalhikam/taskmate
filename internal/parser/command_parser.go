@@ -14,6 +14,7 @@ type CommandType string
 
 const (
 	CmdTask    CommandType = "/task"
+	CmdList    CommandType = "/list"
 	CmdToday   CommandType = "/today"
 	CmdWeek    CommandType = "/week"
 	CmdOverdue CommandType = "/overdue"
@@ -74,6 +75,8 @@ func matchCommand(cmd string) CommandType {
 	switch cmd {
 	case "/task":
 		return CmdTask
+	case "/list":
+		return CmdList
 	case "/today":
 		return CmdToday
 	case "/week":

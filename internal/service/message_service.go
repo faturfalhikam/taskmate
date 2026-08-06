@@ -78,7 +78,7 @@ func (s *messageService) ProcessIncoming(ctx context.Context, msg *domain.Messag
 	reply, err := s.dispatch(ctx, cmd)
 	if err != nil {
 		s.log.Error("command dispatch failed", zap.Error(err), zap.String("cmd", string(cmd.Type)))
-		reply = fmt.Sprintf("❌ Error: %s", err.Error())
+		reply = fmt.Sprintf("Error: %s", err.Error())
 	}
 
 	if reply != "" {
@@ -95,6 +95,8 @@ func (s *messageService) dispatch(ctx context.Context, cmd *parser.ParsedCommand
 	switch cmd.Type {
 	case parser.CmdTask:
 		return s.handleTask(ctx, cmd)
+	case parser.CmdList:
+		return s.handleList(ctx)
 	case parser.CmdToday:
 		return s.handleToday(ctx)
 	case parser.CmdWeek:
@@ -112,20 +114,20 @@ func (s *messageService) dispatch(ctx context.Context, cmd *parser.ParsedCommand
 	case parser.CmdHelp:
 		return parser.FormatHelp(), nil
 	case parser.CmdUnknown:
-		return "❓ Perintah tidak dikenal. Ketik /help untuk melihat daftar perintah.", nil
+		return "Perintah tidak dikenal. Ketik /help untuk melihat daftar perintah.", nil
 	default:
-		return "❓ Perintah tidak dikenal.", nil
+		return "Perintah tidak dikenal.", nil
 	}
 }
 
 func (s *messageService) handleTask(ctx context.Context, cmd *parser.ParsedCommand) (string, error) {
 	if len(cmd.Args) == 0 {
-		return "❗ Format: /task\n<judul>\n<tanggal jam>\npriority <level>", nil
+		return "Format: /task\n<judul>\n<tanggal jam>\npriority <level>", nil
 	}
 
 	input, err := s.taskParser.Parse(cmd.Args)
 	if err != nil {
-		return fmt.Sprintf("❗ %s", err.Error()), nil
+		return fmt.Sprintf("Format salah: %s", err.Error()), nil
 	}
 
 	task, err := s.taskSvc.CreateTask(ctx, *input)
@@ -160,35 +162,43 @@ func (s *messageService) handleOverdue(ctx context.Context) (string, error) {
 	return parser.FormatTaskList("OVERDUE", tasks, s.taskParser.Loc()), nil
 }
 
+func (s *messageService) handleList(ctx context.Context) (string, error) {
+	tasks, err := s.taskSvc.GetPendingTasks(ctx)
+	if err != nil {
+		return "", err
+	}
+	return parser.FormatPendingList(tasks, s.taskParser.Loc()), nil
+}
+
 func (s *messageService) handleDone(ctx context.Context, cmd *parser.ParsedCommand) (string, error) {
 	if len(cmd.Args) == 0 {
-		return "❗ Format: /done <task-id>", nil
+		return "Format: /done <task-id>", nil
 	}
 	id, err := parseUUID(cmd.Args[0])
 	if err != nil {
-		return "❗ ID task tidak valid. Gunakan UUID yang tertera saat task dibuat.", nil
+		return "ID task tidak valid. Gunakan UUID yang tertera saat task dibuat.", nil
 	}
 
 	task, err := s.taskSvc.CompleteTask(ctx, id)
 	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("✅ Task selesai!\n📌 %s", task.Title), nil
+	return fmt.Sprintf("Task selesai!\nTitle: %s", task.Title), nil
 }
 
 func (s *messageService) handleDelete(ctx context.Context, cmd *parser.ParsedCommand) (string, error) {
 	if len(cmd.Args) == 0 {
-		return "❗ Format: /delete <task-id>", nil
+		return "Format: /delete <task-id>", nil
 	}
 	id, err := parseUUID(cmd.Args[0])
 	if err != nil {
-		return "❗ ID task tidak valid.", nil
+		return "ID task tidak valid.", nil
 	}
 
 	if err := s.taskSvc.DeleteTask(ctx, id); err != nil {
 		return "", err
 	}
-	return "🗑️ Task telah dihapus.", nil
+	return "Task telah dihapus.", nil
 }
 
 func (s *messageService) handleSummary(ctx context.Context) (string, error) {
@@ -202,9 +212,9 @@ func (s *messageService) handleSummary(ctx context.Context) (string, error) {
 func (s *messageService) handleSnooze(ctx context.Context, cmd *parser.ParsedCommand) (string, error) {
 	// /snooze <id> <duration>  e.g. /snooze abc-uuid 2h
 	if len(cmd.Args) < 2 {
-		return "❗ Format: /snooze <task-id> <durasi>  contoh: /snooze <id> 2h", nil
+		return "Format: /snooze <task-id> <durasi>  contoh: /snooze <id> 2h", nil
 	}
-	return "⏸️ Fitur snooze akan segera hadir!", nil
+	return "Fitur snooze akan segera hadir!", nil
 }
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
