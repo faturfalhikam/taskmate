@@ -91,10 +91,17 @@ func (r *taskRepository) ListDueThisWeek(ctx context.Context, from, to time.Time
 }
 
 func (r *taskRepository) UpdateStatus(ctx context.Context, id uuid.UUID, status domain.TaskStatus) (*domain.Task, error) {
-	const q = `UPDATE tasks SET status = $2, updated_at = NOW(), completed_at = CASE WHEN $2::task_status = 'DONE' THEN NOW() ELSE completed_at END WHERE id = $1 RETURNING id, title, description, priority, status, source, due_at, completed_at, created_at, updated_at`
+	const q = `
+		UPDATE tasks
+		SET
+			status       = $2::text::task_status,
+			updated_at   = NOW(),
+			completed_at = CASE WHEN $2::text = 'DONE' THEN NOW() ELSE completed_at END
+		WHERE id = $1
+		RETURNING id, title, description, priority, status, source, due_at, completed_at, created_at, updated_at`
 
 	t := &domain.Task{}
-	err := r.db.QueryRow(ctx, q, id, status).Scan(
+	err := r.db.QueryRow(ctx, q, id, string(status)).Scan(
 		&t.ID, &t.Title, &t.Description, &t.Priority, &t.Status, &t.Source,
 		&t.DueAt, &t.CompletedAt, &t.CreatedAt, &t.UpdatedAt,
 	)
@@ -106,6 +113,7 @@ func (r *taskRepository) UpdateStatus(ctx context.Context, id uuid.UUID, status 
 	}
 	return t, nil
 }
+
 
 func (r *taskRepository) Update(ctx context.Context, id uuid.UUID, input domain.UpdateTaskInput) (*domain.Task, error) {
 	const q = `UPDATE tasks SET title = $2, description = $3, priority = $4, due_at = $5, updated_at = NOW() WHERE id = $1 RETURNING id, title, description, priority, status, source, due_at, completed_at, created_at, updated_at`
