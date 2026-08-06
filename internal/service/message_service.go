@@ -53,7 +53,11 @@ func (s *messageService) ProcessIncoming(ctx context.Context, msg *domain.Messag
 	// Save to DB
 	if _, err := s.messageRepo.Create(ctx, msg); err != nil {
 		s.log.Error("failed to save message", zap.Error(err))
-		// Don't return — we still want to process the command
+		if strings.Contains(err.Error(), "SQLSTATE 23505") || strings.Contains(err.Error(), "duplicate key value") {
+			s.log.Info("message already processed, skipping duplicate")
+			return nil
+		}
+		// Don't return for other errors — we still want to try to process the command
 	}
 
 	if msg.Text == nil || *msg.Text == "" {

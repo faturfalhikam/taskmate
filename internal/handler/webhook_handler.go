@@ -49,8 +49,10 @@ func (h *WebhookHandler) Handle(c *gin.Context) {
 		return
 	}
 
-	// Only handle message events
-	if envelope.Event != "message" && envelope.Event != "message.any" {
+	// Only handle message events.
+	// WAHA sends both "message" and "message.any" for every incoming message.
+	// We only process "message" to avoid double-processing.
+	if envelope.Event != "message" {
 		c.Status(http.StatusOK)
 		return
 	}
