@@ -131,6 +131,19 @@ type ActivityLog struct {
 	CreatedAt time.Time       `json:"created_at"`
 }
 
+type Checklist struct {
+	ID                uuid.UUID  `json:"id"`
+	Title             string     `json:"title"`
+	DayOfWeek         string     `json:"day_of_week"`
+	ExecuteTime       time.Time  `json:"execute_time"`
+	ReminderOffset    int32      `json:"reminder_offset"`
+	LastRemindedDate  *time.Time `json:"last_reminded_date,omitempty"`
+	LastCompletedDate *time.Time `json:"last_completed_date,omitempty"`
+	IsActive          bool       `json:"is_active"`
+	CreatedAt         time.Time  `json:"created_at"`
+	UpdatedAt         time.Time  `json:"updated_at"`
+}
+
 // ─── Value Objects / DTOs ─────────────────────────────────────────────────────
 
 type CreateTaskInput struct {
@@ -139,6 +152,13 @@ type CreateTaskInput struct {
 	Priority    TaskPriority
 	Source      TaskSource
 	DueAt       *time.Time
+}
+
+type CreateChecklistInput struct {
+	Title          string
+	DayOfWeek      string
+	ExecuteTime    time.Time
+	ReminderOffset int32
 }
 
 type UpdateTaskInput struct {

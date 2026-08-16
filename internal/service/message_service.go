@@ -18,6 +18,7 @@ type messageService struct {
 	taskSvc     domain.TaskService
 	notifSvc    domain.NotificationService
 	snippetSvc  domain.SnippetService
+	checklistSvc domain.ChecklistService
 	taskParser  *parser.TaskInputParser
 	gateway     domain.WhatsAppGateway
 	groupID     string
@@ -31,6 +32,7 @@ func NewMessageService(
 	taskSvc domain.TaskService,
 	notifSvc domain.NotificationService,
 	snippetSvc domain.SnippetService,
+	checklistSvc domain.ChecklistService,
 	taskParser *parser.TaskInputParser,
 	gateway domain.WhatsAppGateway,
 	groupID string,
@@ -42,6 +44,7 @@ func NewMessageService(
 		taskSvc:     taskSvc,
 		notifSvc:    notifSvc,
 		snippetSvc:  snippetSvc,
+		checklistSvc: checklistSvc,
 		taskParser:  taskParser,
 		gateway:     gateway,
 		groupID:     groupID,
@@ -102,6 +105,8 @@ func (s *messageService) dispatch(ctx context.Context, cmd *parser.ParsedCommand
 	switch cmd.Type {
 	case parser.CmdTask:
 		return s.handleTask(ctx, cmd)
+	case parser.CmdChecklist:
+		return s.handleChecklist(ctx, cmd)
 	case parser.CmdList:
 		return s.handleList(ctx)
 	case parser.CmdToday:
@@ -157,6 +162,24 @@ func (s *messageService) handleTask(ctx context.Context, cmd *parser.ParsedComma
 	return parser.FormatTaskCreated(task, s.taskParser.Loc()), nil
 }
 
+func (s *messageService) handleChecklist(ctx context.Context, cmd *parser.ParsedCommand) (string, error) {
+	if len(cmd.Args) == 0 {
+		return "Format: /checklist <hari> <jam> <menit sebelum> <judul>", nil
+	}
+
+	input, err := parser.ParseChecklistInput(cmd.Args, s.taskParser.Loc())
+	if err != nil {
+		return fmt.Sprintf("Format salah: %s\n\nGunakan: /checklist <hari> <jam> <menit sebelum> <judul>\nContoh: /checklist everyday 17:00 10 Mengisi report", err.Error()), nil
+	}
+
+	checklist, err := s.checklistSvc.CreateChecklist(ctx, *input)
+	if err != nil {
+		return "", fmt.Errorf("create checklist: %w", err)
+	}
+
+	return parser.FormatChecklistCreated(checklist), nil
+}
+
 func (s *messageService) handleToday(ctx context.Context) (string, error) {
 	tasks, err := s.taskSvc.GetTodayTasks(ctx)
 	if err != nil {
@@ -182,27 +205,38 @@ func (s *messageService) handleOverdue(ctx context.Context) (string, error) {
 }
 
 func (s *messageService) handleList(ctx context.Context) (string, error) {
-	tasks, err := s.taskSvc.GetPendingTasks(ctx)
+	tasks, err := s.taskSvc.ListTasks(ctx, 100, 0)
 	if err != nil {
 		return "", err
 	}
-	return parser.FormatPendingList(tasks, s.taskParser.Loc()), nil
+	snippets, err := s.snippetSvc.ListAll(ctx)
+	if err != nil {
+		return "", err
+	}
+	return parser.FormatAllDataList(tasks, snippets, s.taskParser.Loc()), nil
 }
 
 func (s *messageService) handleDone(ctx context.Context, cmd *parser.ParsedCommand) (string, error) {
 	if len(cmd.Args) == 0 {
-		return "Format: /done <task-id>", nil
+		return "Format: /done <id>", nil
 	}
 	id, err := parseUUID(cmd.Args[0])
 	if err != nil {
-		return "ID task tidak valid. Gunakan UUID yang tertera saat task dibuat.", nil
+		return "ID tidak valid. Gunakan UUID yang tertera saat task/checklist dibuat.", nil
 	}
 
+	// Try completing as a checklist first
+	checklist, err := s.checklistSvc.CompleteChecklist(ctx, id)
+	if err == nil && checklist != nil {
+		return fmt.Sprintf("✅ Checklist selesai untuk hari ini!\nTitle: %s", checklist.Title), nil
+	}
+
+	// Fallback: try completing as a task
 	task, err := s.taskSvc.CompleteTask(ctx, id)
 	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("Task selesai!\nTitle: %s", task.Title), nil
+	return fmt.Sprintf("✅ Task selesai!\nTitle: %s", task.Title), nil
 }
 
 func (s *messageService) handleDelete(ctx context.Context, cmd *parser.ParsedCommand) (string, error) {

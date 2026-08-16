@@ -53,7 +53,18 @@ type SnippetRepository interface {
 	Create(ctx context.Context, input CreateSnippetInput) (*Snippet, error)
 	GetByID(ctx context.Context, id uuid.UUID) (*Snippet, error)
 	Search(ctx context.Context, category SnippetCategory, query string) ([]*Snippet, error)
+	ListAll(ctx context.Context) ([]*Snippet, error)
 	Delete(ctx context.Context, id uuid.UUID) error
+}
+
+// ChecklistRepository handles persistence of checklists.
+type ChecklistRepository interface {
+	Create(ctx context.Context, input CreateChecklistInput) (*Checklist, error)
+	GetByID(ctx context.Context, id uuid.UUID) (*Checklist, error)
+	ListDue(ctx context.Context, day string) ([]*Checklist, error)
+	MarkReminded(ctx context.Context, id uuid.UUID) (*Checklist, error)
+	Complete(ctx context.Context, id uuid.UUID) (*Checklist, error)
+	Deactivate(ctx context.Context, id uuid.UUID) error
 }
 
 // SnippetService contains business logic for snippets.
@@ -61,6 +72,7 @@ type SnippetService interface {
 	Save(ctx context.Context, input CreateSnippetInput) (*Snippet, error)
 	Get(ctx context.Context, id uuid.UUID) (*Snippet, error)
 	Search(ctx context.Context, category SnippetCategory, query string) ([]*Snippet, error)
+	ListAll(ctx context.Context) ([]*Snippet, error)
 	Delete(ctx context.Context, id uuid.UUID) error
 }
 
@@ -94,6 +106,14 @@ type ReminderService interface {
 	CreateForTask(ctx context.Context, task *Task) error
 	ProcessDue(ctx context.Context) error
 	DeactivateForTask(ctx context.Context, taskID uuid.UUID) error
+}
+
+// ChecklistService manages checklist lifecycle.
+type ChecklistService interface {
+	CreateChecklist(ctx context.Context, input CreateChecklistInput) (*Checklist, error)
+	GetChecklist(ctx context.Context, id uuid.UUID) (*Checklist, error)
+	ProcessDue(ctx context.Context) error
+	CompleteChecklist(ctx context.Context, id uuid.UUID) (*Checklist, error)
 }
 
 // NotificationService sends notifications to users.

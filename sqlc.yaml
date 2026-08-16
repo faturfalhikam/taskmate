@@ -1,7 +1,7 @@
 version: "2"
 sql:
   - engine: "postgresql"
-    queries: "database/query/query.sql"
+    queries: "database/query"
     schema: "database/migration"
     gen:
       go:
@@ -19,13 +19,17 @@ sql:
             go_type: "encoding/json.RawMessage"
           - db_type: "task_status"
             go_type:
-              type: "github.com/bimasaktiproject/taskmate/internal/domain.TaskStatus"
+              import: "github.com/bimasaktiproject/taskmate/internal/domain"
+              type: "TaskStatus"
           - db_type: "task_priority"
             go_type:
-              type: "github.com/bimasaktiproject/taskmate/internal/domain.TaskPriority"
+              import: "github.com/bimasaktiproject/taskmate/internal/domain"
+              type: "TaskPriority"
           - db_type: "task_source"
             go_type:
-              type: "github.com/bimasaktiproject/taskmate/internal/domain.TaskSource"
+              import: "github.com/bimasaktiproject/taskmate/internal/domain"
+              type: "TaskSource"
           - db_type: "message_type"
             go_type:
-              type: "github.com/bimasaktiproject/taskmate/internal/domain.MessageType"
+              import: "github.com/bimasaktiproject/taskmate/internal/domain"
+              type: "MessageType"

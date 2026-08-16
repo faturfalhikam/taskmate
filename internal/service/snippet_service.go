@@ -49,6 +49,10 @@ func (s *snippetService) Search(ctx context.Context, category domain.SnippetCate
 	return s.repo.Search(ctx, category, query)
 }
 
+func (s *snippetService) ListAll(ctx context.Context) ([]*domain.Snippet, error) {
+	return s.repo.ListAll(ctx)
+}
+
 func (s *snippetService) Delete(ctx context.Context, id uuid.UUID) error {
 	return s.repo.Delete(ctx, id)
 }

@@ -2,6 +2,8 @@ package worker
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/bimasaktiproject/taskmate/internal/domain"
@@ -11,9 +13,10 @@ import (
 
 // ReminderWorker runs every minute and dispatches due reminders.
 type ReminderWorker struct {
-	reminderSvc domain.ReminderService
-	taskRepo    domain.TaskRepository
-	gateway     domain.WhatsAppGateway
+	reminderSvc   domain.ReminderService
+	taskRepo      domain.TaskRepository
+	checklistRepo domain.ChecklistRepository
+	gateway       domain.WhatsAppGateway
 	groupID     string
 	loc         *time.Location
 	log         *zap.Logger
@@ -25,6 +28,7 @@ type ReminderWorker struct {
 func New(
 	reminderSvc domain.ReminderService,
 	taskRepo domain.TaskRepository,
+	checklistRepo domain.ChecklistRepository,
 	gateway domain.WhatsAppGateway,
 	groupID string,
 	loc *time.Location,
@@ -32,9 +36,10 @@ func New(
 	log *zap.Logger,
 ) *ReminderWorker {
 	return &ReminderWorker{
-		reminderSvc: reminderSvc,
-		taskRepo:    taskRepo,
-		gateway:     gateway,
+		reminderSvc:   reminderSvc,
+		taskRepo:      taskRepo,
+		checklistRepo: checklistRepo,
+		gateway:       gateway,
 		groupID:     groupID,
 		loc:         loc,
 		log:         log,
@@ -76,8 +81,38 @@ func (w *ReminderWorker) run() {
 		w.log.Error("reminder worker: process due failed", zap.Error(err))
 	}
 
+	// Process daily checklists that are due
+	w.processDueChecklists(ctx, now)
+
 	// Proactive push: notify tasks due within next 30 minutes
 	w.pushUpcomingReminders(ctx, now)
+}
+
+func (w *ReminderWorker) processDueChecklists(ctx context.Context, now time.Time) {
+	dayOfWeek := strings.ToLower(now.In(w.loc).Weekday().String()) // e.g., "monday"
+	
+	checklists, err := w.checklistRepo.ListDue(ctx, dayOfWeek)
+	if err != nil {
+		w.log.Error("reminder worker: list due checklists failed", zap.Error(err))
+		return
+	}
+	
+	for _, c := range checklists {
+		// Send notification
+		msg := fmt.Sprintf("✅ *Daily Checklist Reminder*\n\nJangan lupa:\n* %s *\n\nBalas dengan `/done %s` jika sudah selesai.", c.Title, c.ID.String())
+		
+		if err := w.gateway.SendMessage(ctx, w.groupID, msg); err != nil {
+			w.log.Error("reminder worker: send checklist reminder failed", zap.Error(err), zap.String("checklist_id", c.ID.String()))
+			continue
+		}
+		
+		w.log.Info("reminder worker: sent checklist reminder", zap.String("checklist_id", c.ID.String()))
+		
+		// Mark as reminded today
+		if _, err := w.checklistRepo.MarkReminded(ctx, c.ID); err != nil {
+			w.log.Error("reminder worker: mark checklist reminded failed", zap.Error(err), zap.String("checklist_id", c.ID.String()))
+		}
+	}
 }
 
 // pushUpcomingReminders sends a WhatsApp notification for tasks due within 30 min.

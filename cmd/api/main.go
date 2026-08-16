@@ -9,6 +9,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/bimasaktiproject/taskmate/database/sqlc"
 	"github.com/bimasaktiproject/taskmate/internal/config"
 	"github.com/bimasaktiproject/taskmate/internal/handler"
 	"github.com/bimasaktiproject/taskmate/internal/integration/nineRouter"
@@ -74,6 +75,9 @@ func main() {
 	activityLogRepo := repository.NewActivityLogRepository(db, log)
 	snippetRepo := repository.NewSnippetRepository(db, log)
 
+	q := sqlcdb.New(db)
+	checklistRepo := repository.NewChecklistRepository(q)
+
 	// ── WAHA Gateway ───────────────────────────────────────────────────────────
 	wahaClient := waha.New(cfg.WAHA, log)
 
@@ -102,11 +106,12 @@ func main() {
 	notifSvc := service.NewNotificationService(taskSvc, wahaClient, cfg.WAHA.GroupID, loc, log)
 	
 	snippetSvc := service.NewSnippetService(snippetRepo, log)
+	checklistSvc := service.NewChecklistService(checklistRepo, log)
 
 	taskParser := parser.NewTaskInputParser(loc)
 
 	messageSvc := service.NewMessageService(
-		messageRepo, taskSvc, notifSvc, snippetSvc,
+		messageRepo, taskSvc, notifSvc, snippetSvc, checklistSvc,
 		taskParser, wahaClient, cfg.WAHA.GroupID, aiClient, log,
 	)
 
@@ -142,7 +147,7 @@ func main() {
 
 	// ── Background Workers ─────────────────────────────────────────────────────
 	reminderWorker := worker.New(
-		reminderSvc, taskRepo, wahaClient,
+		reminderSvc, taskRepo, checklistRepo, wahaClient,
 		cfg.WAHA.GroupID, loc, cfg.Reminder.WorkerInterval, log,
 	)
 

@@ -82,6 +82,30 @@ func (r *snippetRepository) Search(ctx context.Context, category domain.SnippetC
 	return snippets, rows.Err()
 }
 
+func (r *snippetRepository) ListAll(ctx context.Context) ([]*domain.Snippet, error) {
+	const q = `
+		SELECT id, category, title, content, created_at, updated_at
+		FROM snippets
+		ORDER BY created_at DESC
+		LIMIT 50`
+
+	rows, err := r.db.Query(ctx, q)
+	if err != nil {
+		return nil, fmt.Errorf("snippetRepo.ListAll: %w", err)
+	}
+	defer rows.Close()
+
+	var snippets []*domain.Snippet
+	for rows.Next() {
+		s := &domain.Snippet{}
+		if err := rows.Scan(&s.ID, &s.Category, &s.Title, &s.Content, &s.CreatedAt, &s.UpdatedAt); err != nil {
+			return nil, err
+		}
+		snippets = append(snippets, s)
+	}
+	return snippets, rows.Err()
+}
+
 func (r *snippetRepository) Delete(ctx context.Context, id uuid.UUID) error {
 	tag, err := r.db.Exec(ctx, `DELETE FROM snippets WHERE id = $1`, id)
 	if err != nil {

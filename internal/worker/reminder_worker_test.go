@@ -67,6 +67,25 @@ func (m *mockTaskRepo) CountDoneThisWeek(_ context.Context, _, _ time.Time) (int
 	return 0, nil
 }
 
+type mockChecklistRepo struct{}
+
+func (m *mockChecklistRepo) Create(_ context.Context, _ domain.CreateChecklistInput) (*domain.Checklist, error) {
+	return nil, nil
+}
+func (m *mockChecklistRepo) GetByID(_ context.Context, _ uuid.UUID) (*domain.Checklist, error) {
+	return nil, nil
+}
+func (m *mockChecklistRepo) ListDue(_ context.Context, _ string) ([]*domain.Checklist, error) {
+	return nil, nil
+}
+func (m *mockChecklistRepo) MarkReminded(_ context.Context, _ uuid.UUID) (*domain.Checklist, error) {
+	return nil, nil
+}
+func (m *mockChecklistRepo) Complete(_ context.Context, _ uuid.UUID) (*domain.Checklist, error) {
+	return nil, nil
+}
+func (m *mockChecklistRepo) Deactivate(_ context.Context, _ uuid.UUID) error { return nil }
+
 type mockGateway struct {
 	mu       sync.Mutex
 	messages []string
@@ -88,7 +107,7 @@ func TestReminderWorker_StartsAndStops(t *testing.T) {
 	loc, _ := time.LoadLocation("Asia/Jakarta")
 	log := zap.NewNop()
 
-	w := worker.New(reminderSvc, taskRepo, gateway, "group@g.us", loc, 100*time.Millisecond, log)
+	w := worker.New(reminderSvc, taskRepo, &mockChecklistRepo{}, gateway, "group@g.us", loc, 100*time.Millisecond, log)
 
 	go w.Start()
 	time.Sleep(350 * time.Millisecond)
@@ -125,7 +144,7 @@ func TestReminderWorker_SendsNotificationFor30MinDueTask(t *testing.T) {
 		},
 	}
 
-	w := worker.New(reminderSvc, taskRepo, gateway, "group@g.us", loc, 50*time.Millisecond, log)
+	w := worker.New(reminderSvc, taskRepo, &mockChecklistRepo{}, gateway, "group@g.us", loc, 50*time.Millisecond, log)
 
 	go w.Start()
 	time.Sleep(200 * time.Millisecond)

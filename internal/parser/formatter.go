@@ -64,6 +64,46 @@ func FormatPendingList(tasks []*domain.Task, loc *time.Location) string {
 	return sb.String()
 }
 
+// FormatAllDataList formats all tasks and snippets for /list usage.
+func FormatAllDataList(tasks []*domain.Task, snippets []*domain.Snippet, loc *time.Location) string {
+	var sb strings.Builder
+	sb.WriteString(divider + "\n")
+	sb.WriteString("[ALL DATA]\n")
+	sb.WriteString(divider + "\n")
+
+	if len(tasks) == 0 && len(snippets) == 0 {
+		sb.WriteString("\nTidak ada data sama sekali!\n")
+		sb.WriteString(divider)
+		return sb.String()
+	}
+
+	if len(tasks) > 0 {
+		sb.WriteString("\n[TASKS]\n")
+		for i, t := range tasks {
+			sb.WriteString(fmt.Sprintf("\n%d. %s\n", i+1, t.Title))
+			if t.DueAt != nil {
+				sb.WriteString(fmt.Sprintf("   Due: %s\n", timeutil.FormatDueAt(t.DueAt, loc)))
+			}
+			sb.WriteString(fmt.Sprintf("   Status: %s | Priority: %s\n", t.Status, t.Priority))
+			sb.WriteString(fmt.Sprintf("   ID: %s\n", t.ID))
+		}
+	}
+
+	if len(snippets) > 0 {
+		sb.WriteString("\n[SNIPPETS]\n")
+		for i, s := range snippets {
+			sb.WriteString(fmt.Sprintf("\n%d. %s\n", i+1, s.Title))
+			sb.WriteString(fmt.Sprintf("   Category: %s\n", s.Category))
+			sb.WriteString(fmt.Sprintf("   ID: %s\n", s.ID))
+		}
+	}
+
+	sb.WriteString(divider + "\n")
+	sb.WriteString("Gunakan /get <ID> untuk snippet\nGunakan /done atau /delete <ID> untuk task\n")
+	sb.WriteString(divider)
+	return sb.String()
+}
+
 // FormatSummary formats the daily summary message.
 func FormatSummary(summary *domain.TaskSummary, loc *time.Location) string {
 	var sb strings.Builder
@@ -153,6 +193,21 @@ func FormatTaskCreated(t *domain.Task, loc *time.Location) string {
 	return sb.String()
 }
 
+// FormatChecklistCreated formats the checklist creation confirmation message.
+func FormatChecklistCreated(c *domain.Checklist) string {
+	var sb strings.Builder
+	sb.WriteString(divider + "\n")
+	sb.WriteString("CHECKLIST DIBUAT\n")
+	sb.WriteString(divider + "\n\n")
+	sb.WriteString(fmt.Sprintf("Title       : %s\n", c.Title))
+	sb.WriteString(fmt.Sprintf("Hari        : %s\n", c.DayOfWeek))
+	sb.WriteString(fmt.Sprintf("Jam Eksekusi: %s\n", c.ExecuteTime.Format("15:04")))
+	sb.WriteString(fmt.Sprintf("Pengingat   : %d menit sebelum\n", c.ReminderOffset))
+	sb.WriteString(fmt.Sprintf("ID          : %s\n", c.ID))
+	sb.WriteString(divider)
+	return sb.String()
+}
+
 // FormatHelp formats the help message.
 func FormatHelp() string {
 	return divider + `
@@ -167,7 +222,14 @@ TASKMATE COMMANDS
   Besok jam 14:00
   priority high
 
-/list    - Daftar task yang belum selesai (+ ID)
+/checklist <hari> <jam> <menit sebelum> <judul>
+  Buat checklist/tugas rutin.
+  hari: monday, tuesday, wednesday, thursday, friday, saturday, sunday, atau everyday
+  jam: HH:MM
+  menit sebelum: kelipatan 5 (contoh 5, 10, 15)
+  Contoh: /checklist everyday 17:00 10 Mengisi report harian
+
+/list    - Daftar semua data (Task & Snippet + ID)
 /today   - Task hari ini
 /week    - Task minggu ini
 /overdue - Task yang telat

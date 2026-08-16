@@ -13,8 +13,9 @@ import (
 type CommandType string
 
 const (
-	CmdTask    CommandType = "/task"
-	CmdList    CommandType = "/list"
+	CmdTask      CommandType = "/task"
+	CmdChecklist CommandType = "/checklist"
+	CmdList      CommandType = "/list"
 	CmdToday   CommandType = "/today"
 	CmdWeek    CommandType = "/week"
 	CmdOverdue CommandType = "/overdue"
@@ -82,6 +83,8 @@ func matchCommand(cmd string) CommandType {
 	switch cmd {
 	case "/task":
 		return CmdTask
+	case "/checklist":
+		return CmdChecklist
 	case "/list":
 		return CmdList
 	case "/today":
@@ -271,4 +274,61 @@ func isHHMM(s string) bool {
 		}
 	}
 	return strings.Contains(s, ":")
+}
+
+// ParseChecklistInput parses /checklist arguments.
+// Format: <hari> <jam> <menit sebelum> <judul>
+// e.g., "monday 17:00 10 Mengisi report"
+func ParseChecklistInput(args []string, loc *time.Location) (*domain.CreateChecklistInput, error) {
+	// First line might contain all the fields if it's inline, or multi-line
+	// We'll flatten args into words first
+	var words []string
+	for _, arg := range args {
+		words = append(words, strings.Fields(arg)...)
+	}
+
+	if len(words) < 4 {
+		return nil, fmt.Errorf("argumen kurang lengkap")
+	}
+
+	dayOfWeek := strings.ToLower(words[0])
+	switch dayOfWeek {
+	case "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "everyday", "daily":
+		if dayOfWeek == "daily" {
+			dayOfWeek = "everyday"
+		}
+	default:
+		return nil, fmt.Errorf("hari harus dalam bahasa inggris (monday, tuesday, dll) atau everyday")
+	}
+
+	timeStr := words[1]
+	if !isHHMM(timeStr) {
+		return nil, fmt.Errorf("format jam salah, harus HH:MM (contoh: 17:00)")
+	}
+
+	var h, m int
+	fmt.Sscanf(timeStr, "%d:%d", &h, &m)
+	// We use an arbitrary date for time only storage
+	execTime := time.Date(1, 1, 1, h, m, 0, 0, loc)
+
+	var offset int
+	if _, err := fmt.Sscanf(words[2], "%d", &offset); err != nil {
+		return nil, fmt.Errorf("waktu pengingat harus berupa angka (kelipatan menit)")
+	}
+
+	if offset%5 != 0 {
+		return nil, fmt.Errorf("waktu pengingat harus dalam kelipatan 5 menit (contoh: 5, 10, 15)")
+	}
+
+	title := strings.Join(words[3:], " ")
+	if title == "" {
+		return nil, fmt.Errorf("judul checklist tidak boleh kosong")
+	}
+
+	return &domain.CreateChecklistInput{
+		Title:          title,
+		DayOfWeek:      dayOfWeek,
+		ExecuteTime:    execTime,
+		ReminderOffset: int32(offset),
+	}, nil
 }
