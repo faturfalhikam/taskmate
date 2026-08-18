@@ -7,7 +7,6 @@ import (
 
 	"github.com/bimasaktiproject/taskmate/internal/domain"
 	"github.com/bimasaktiproject/taskmate/internal/parser"
-	"github.com/bimasaktiproject/taskmate/pkg/timeutil"
 	"go.uber.org/zap"
 )
 
@@ -54,28 +53,27 @@ func (s *notificationService) SendDailyBriefing(ctx context.Context) error {
 
 // SendAfternoonReminder sends the 14:00 reminder for pending tasks.
 func (s *notificationService) SendAfternoonReminder(ctx context.Context) error {
-	todayTasks, err := s.taskSvc.GetTodayTasks(ctx)
+	// Ambil semua task belum selesai, bukan hanya yang due hari ini
+	pendingTasks, err := s.taskSvc.GetPendingTasks(ctx)
 	if err != nil {
 		return fmt.Errorf("notifSvc.AfternoonReminder: %w", err)
 	}
 
-	if len(todayTasks) == 0 {
+	if len(pendingTasks) == 0 {
 		s.log.Info("afternoon reminder: no pending tasks, skipping")
 		return nil
 	}
 
-	text := parser.FormatTaskList("REMINDER SIANG", todayTasks, s.loc)
+	text := parser.FormatTaskList("REMINDER SIANG", pendingTasks, s.loc)
 	return s.SendMessage(ctx, text)
 }
 
 // SendEndOfDaySummary sends the 16:30 end-of-day summary.
 func (s *notificationService) SendEndOfDaySummary(ctx context.Context) error {
-	todayStart, todayEnd := timeutil.TodayRange(s.loc)
-	now := time.Now().In(s.loc)
-
-	pending, err := s.taskSvc.GetTodayTasks(ctx)
+	// Ambil semua task belum selesai, bukan hanya yang due hari ini
+	pending, err := s.taskSvc.GetPendingTasks(ctx)
 	if err != nil {
-		return fmt.Errorf("notifSvc.EndOfDay: get today: %w", err)
+		return fmt.Errorf("notifSvc.EndOfDay: get pending tasks: %w", err)
 	}
 
 	overdue, err := s.taskSvc.GetOverdueTasks(ctx)
@@ -83,14 +81,10 @@ func (s *notificationService) SendEndOfDaySummary(ctx context.Context) error {
 		return fmt.Errorf("notifSvc.EndOfDay: get overdue: %w", err)
 	}
 
-	_ = now
 	doneCount, err := s.taskSvc.GetSummary(ctx)
 	if err != nil {
 		return fmt.Errorf("notifSvc.EndOfDay: get summary: %w", err)
 	}
-
-	_ = todayStart
-	_ = todayEnd
 
 	text := parser.FormatEndOfDay(pending, overdue, doneCount.DoneWeek, s.loc)
 	return s.SendMessage(ctx, text)

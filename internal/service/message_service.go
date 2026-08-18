@@ -205,7 +205,8 @@ func (s *messageService) handleOverdue(ctx context.Context) (string, error) {
 }
 
 func (s *messageService) handleList(ctx context.Context) (string, error) {
-	tasks, err := s.taskSvc.ListTasks(ctx, 100, 0)
+	// Hanya tampilkan task yang belum selesai (TODO, IN_PROGRESS, WAITING)
+	tasks, err := s.taskSvc.GetPendingTasks(ctx)
 	if err != nil {
 		return "", err
 	}
